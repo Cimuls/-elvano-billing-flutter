@@ -39,7 +39,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>{
         const SizedBox(height:12),const Text('PENDAPATAN PER KONSOL',style:TextStyle(color:ElvanoColors.muted,fontWeight:FontWeight.bold)),
         for(final entry in summary.byConsoleType.entries)Card(child:ListTile(title:Text(entry.key.name.toUpperCase()),trailing:Text(formatRupiah(entry.value)))),
         const SizedBox(height:12),const Text('PENDAPATAN PER UNIT',style:TextStyle(color:ElvanoColors.muted,fontWeight:FontWeight.bold)),
-        for(final entry in summary.byDevice)Card(child:ListTile(title:Text(devices.where((d)=>d.id==entry.deviceId).map((d)=>d.name).firstOrNull??entry.deviceId),trailing:Text(formatRupiah(entry.net)))),
+        for(final entry in summary.byDevice)Card(child:ListTile(title:Text((devices.where((d)=>d.id==entry.deviceId).isEmpty?entry.deviceId:devices.firstWhere((d)=>d.id==entry.deviceId).name)),trailing:Text(formatRupiah(entry.net)))),
         const SizedBox(height:12),const Text('RINGKASAN JENIS TRANSAKSI',style:TextStyle(color:ElvanoColors.muted,fontWeight:FontWeight.bold)),
         for(final type in TransactionType.values)Card(child:ListTile(title:Text(type.name.toUpperCase()),trailing:Text(formatRupiah(summary.byTransactionType[type]??0)))),
         const SizedBox(height:12),
