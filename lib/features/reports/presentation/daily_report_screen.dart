@@ -16,8 +16,7 @@ class DailyReportScreen extends StatefulWidget {
 class _DailyReportScreenState extends State<DailyReportScreen>{
   DateTime selected=DateTime.now();PaymentMethod? methodFilter;
   @override Widget build(BuildContext context){
-    final ledger=TransactionLocalStorage(Hive.box<dynamic>(transactionsBoxName));
-    final rows=ledger.all();
+    final ledger=TransactionLocalStorage(Hive.box<dynamic>(transactionsBoxName)),rows=ledger.all();
     final devices=DeviceLocalStorage(Hive.box<dynamic>(devicesBoxName)).all();
     final sessions=SessionLocalStorage(Hive.box<dynamic>(sessionsBoxName)).all().where((s)=>[SessionStatus.active,SessionStatus.paused,SessionStatus.expired].contains(s.status)).toList();
     final summary=DailyReportCalculator.build(selected,rows,devices,sessions);
@@ -39,6 +38,10 @@ class _DailyReportScreenState extends State<DailyReportScreen>{
         const SizedBox(height:12),Card(child:ListTile(title:const Text('Piutang sesi aktif'),subtitle:Text('${summary.unpaidSessionsCount} sesi belum lunas'),trailing:Text(formatRupiah(summary.unpaidReceivablesAmount)))),
         const SizedBox(height:12),const Text('PENDAPATAN PER KONSOL',style:TextStyle(color:ElvanoColors.muted,fontWeight:FontWeight.bold)),
         for(final entry in summary.byConsoleType.entries)Card(child:ListTile(title:Text(entry.key.name.toUpperCase()),trailing:Text(formatRupiah(entry.value)))),
+        const SizedBox(height:12),const Text('PENDAPATAN PER UNIT',style:TextStyle(color:ElvanoColors.muted,fontWeight:FontWeight.bold)),
+        for(final entry in summary.byDevice)Card(child:ListTile(title:Text(devices.where((d)=>d.id==entry.deviceId).map((d)=>d.name).firstOrNull??entry.deviceId),trailing:Text(formatRupiah(entry.net)))),
+        const SizedBox(height:12),const Text('RINGKASAN JENIS TRANSAKSI',style:TextStyle(color:ElvanoColors.muted,fontWeight:FontWeight.bold)),
+        for(final type in TransactionType.values)Card(child:ListTile(title:Text(type.name.toUpperCase()),trailing:Text(formatRupiah(summary.byTransactionType[type]??0)))),
         const SizedBox(height:12),
         FilledButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(_)=>AlertDialog(title:const Text('Ringkasan WhatsApp'),content:SingleChildScrollView(child:Text(summary.toWhatsAppText(selected))),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('TUTUP'))])),icon:const Icon(Icons.share),label:const Text('LIHAT RINGKASAN WHATSAPP')),
         const SizedBox(height:20),const Text('RIWAYAT TRANSAKSI',style:TextStyle(color:ElvanoColors.muted,fontWeight:FontWeight.bold)),
