@@ -89,6 +89,7 @@ jobs:
         id: settings
         shell: bash
         run: |
+          set +x
           set -euo pipefail
           if [ "$IS_TAG_BUILD" = "true" ]; then
             echo "use_firebase=true" >> "$GITHUB_OUTPUT"
@@ -104,6 +105,7 @@ jobs:
         if: steps.settings.outputs.use_firebase == 'true'
         shell: bash
         run: |
+          set +x
           set -euo pipefail
           if [ "$TARGET_FLAVOR" = "admin" ]; then
             GS_VALUE="$GOOGLE_SERVICES_ADMIN_BASE64"
@@ -157,6 +159,7 @@ jobs:
         id: signing
         shell: bash
         run: |
+          set +x
           set -euo pipefail
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_PROPERTIES_BASE64" ]; then
             mkdir -p android/app
@@ -178,6 +181,7 @@ jobs:
           SIGNED: ${{ steps.signing.outputs.signed }}
           ORG_GRADLE_PROJECT_requireReleaseSigning: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
         run: |
+          set +x
           set -euo pipefail
           if [ "$IS_TAG_BUILD" = "true" ] && [ "$SIGNED" != "true" ]; then
             echo "::error::Tag release memerlukan ANDROID_KEYSTORE_BASE64 dan ANDROID_KEY_PROPERTIES_BASE64."
@@ -245,6 +249,7 @@ jobs:
       - name: Combine SHA256 manifests
         shell: bash
         run: |
+          set +x
           set -euo pipefail
           find release-assets -name 'SHA256SUMS-*.txt' -type f -print0 | sort -z | xargs -0 -r cat > release-assets/SHA256SUMS.txt
           test -s release-assets/SHA256SUMS.txt
