@@ -6,6 +6,7 @@ import '../../../core/models/enums.dart';
 import '../../../core/models/session_model.dart';
 import '../../../core/models/user_model.dart';
 import '../../../core/security/pin_hasher.dart';
+import '../../../core/theme/elvano_theme.dart';
 import '../../../core/utils/elvano_formatters.dart';
 import '../../devices/data/device_local_storage.dart';
 import '../../sessions/data/session_local_storage.dart';
