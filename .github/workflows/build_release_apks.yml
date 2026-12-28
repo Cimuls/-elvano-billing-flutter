@@ -1,0 +1,257 @@
+name: Build Release APKs
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Target flavor
+        type: choice
+        options: [both, admin, tv]
+        default: both
+        required: true
+      use_firebase:
+        description: Aktifkan Firebase (memerlukan secrets Firebase)
+        type: boolean
+        default: false
+        required: true
+      build_mode:
+        description: Mode build
+        type: choice
+        options: [release, debug]
+        default: release
+        required: true
+      publish_release:
+        description: Publikasikan artifact ke GitHub Releases
+        type: boolean
+        default: false
+        required: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test --reporter expanded
+
+  build_apk:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        flavor: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.target == 'admin' && '["admin"]' || github.event_name == 'workflow_dispatch' && inputs.target == 'tv' && '["tv"]' || '["admin","tv"]') }}
+    env:
+      TARGET_FLAVOR: ${{ matrix.flavor }}
+      IS_TAG_BUILD: ${{ startsWith(github.ref, 'refs/tags/v') }}
+      INPUT_USE_FIREBASE: ${{ github.event_name == 'workflow_dispatch' && inputs.use_firebase || false }}
+      INPUT_BUILD_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.build_mode || 'release' }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEY_PROPERTIES_BASE64: ${{ secrets.ANDROID_KEY_PROPERTIES_BASE64 }}
+      GOOGLE_SERVICES_ADMIN_BASE64: ${{ secrets.GOOGLE_SERVICES_ADMIN_BASE64 }}
+      GOOGLE_SERVICES_TV_BASE64: ${{ secrets.GOOGLE_SERVICES_TV_BASE64 }}
+      FIREBASE_OPTIONS_ADMIN_DART_BASE64: ${{ secrets.FIREBASE_OPTIONS_ADMIN_DART_BASE64 }}
+      FIREBASE_OPTIONS_TV_DART_BASE64: ${{ secrets.FIREBASE_OPTIONS_TV_DART_BASE64 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve build settings
+        id: settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$IS_TAG_BUILD" = "true" ]; then
+            echo "use_firebase=true" >> "$GITHUB_OUTPUT"
+            echo "app_env=prod" >> "$GITHUB_OUTPUT"
+            echo "build_mode=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_firebase=$INPUT_USE_FIREBASE" >> "$GITHUB_OUTPUT"
+            echo "app_env=dev" >> "$GITHUB_OUTPUT"
+            echo "build_mode=$INPUT_BUILD_MODE" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate and decode Firebase configuration
+        if: steps.settings.outputs.use_firebase == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$TARGET_FLAVOR" = "admin" ]; then
+            GS_VALUE="$GOOGLE_SERVICES_ADMIN_BASE64"
+            OPTIONS_VALUE="$FIREBASE_OPTIONS_ADMIN_DART_BASE64"
+            GS_NAME="GOOGLE_SERVICES_ADMIN_BASE64"
+            OPTIONS_NAME="FIREBASE_OPTIONS_ADMIN_DART_BASE64"
+          else
+            GS_VALUE="$GOOGLE_SERVICES_TV_BASE64"
+            OPTIONS_VALUE="$FIREBASE_OPTIONS_TV_DART_BASE64"
+            GS_NAME="GOOGLE_SERVICES_TV_BASE64"
+            OPTIONS_NAME="FIREBASE_OPTIONS_TV_DART_BASE64"
+          fi
+          if [ -z "$GS_VALUE" ]; then
+            echo "::error::GitHub Secret $GS_NAME belum diisi. Baca docs/08_environment_and_secrets.md."
+            exit 1
+          fi
+          if [ -z "$OPTIONS_VALUE" ]; then
+            echo "::error::GitHub Secret $OPTIONS_NAME belum diisi. Baca docs/08_environment_and_secrets.md."
+            exit 1
+          fi
+          mkdir -p "android/app/src/$TARGET_FLAVOR"
+          printf '%s' "$GS_VALUE" | base64 --decode > "android/app/src/$TARGET_FLAVOR/google-services.json"
+          printf '%s' "$OPTIONS_VALUE" | base64 --decode > "/tmp/firebase_options_$TARGET_FLAVOR.dart"
+          python3 - "$TARGET_FLAVOR" "/tmp/firebase_options_$TARGET_FLAVOR.dart" "$GITHUB_ENV" <<'PY'
+          import pathlib, re, sys
+          flavor, source_path, env_path = sys.argv[1:]
+          source = pathlib.Path(source_path).read_text()
+          fields = {
+              "FIREBASE_API_KEY": "apiKey",
+              "FIREBASE_APP_ID": "appId",
+              "FIREBASE_MESSAGING_SENDER_ID": "messagingSenderId",
+              "FIREBASE_PROJECT_ID": "projectId",
+              "FIREBASE_DATABASE_URL": "databaseURL",
+          }
+          values = {}
+          for env_name, dart_name in fields.items():
+              pattern = r"\b" + re.escape(dart_name) + r"\s*:\s*(['\"])(.*?)\1"
+              match = re.search(pattern, source, re.S)
+              if match:
+                  values[env_name] = match.group(2)
+          required = ("FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_MESSAGING_SENDER_ID", "FIREBASE_PROJECT_ID")
+          missing = [key for key in required if not values.get(key)]
+          if missing:
+              raise SystemExit("Firebase options file lacks fields: " + ", ".join(missing))
+          with open(env_path, "a") as output:
+              for key, value in values.items():
+                  output.write(f"{key}={value}\n")
+          PY
+
+      - name: Decode Android upload signing files
+        id: signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_PROPERTIES_BASE64" ]; then
+            mkdir -p android/app
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            printf '%s' "$ANDROID_KEY_PROPERTIES_BASE64" | base64 --decode > android/key.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Keystore secrets belum lengkap; build menggunakan debug signing, bukan untuk distribusi produksi."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - run: flutter pub get
+      - name: Build APK
+        shell: bash
+        env:
+          USE_FIREBASE: ${{ steps.settings.outputs.use_firebase }}
+          APP_ENV: ${{ steps.settings.outputs.app_env }}
+          BUILD_MODE: ${{ steps.settings.outputs.build_mode }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+          ORG_GRADLE_PROJECT_requireReleaseSigning: ${{ startsWith(github.ref, 'refs/tags/v') && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ "$IS_TAG_BUILD" = "true" ] && [ "$SIGNED" != "true" ]; then
+            echo "::error::Tag release memerlukan ANDROID_KEYSTORE_BASE64 dan ANDROID_KEY_PROPERTIES_BASE64."
+            exit 1
+          fi
+          if [ "$BUILD_MODE" = "release" ]; then MODE_FLAG="--release"; else MODE_FLAG="--debug"; fi
+          BUILD_ARGS=(
+            "$MODE_FLAG"
+            --flavor "$TARGET_FLAVOR"
+            -t lib/main.dart
+            --dart-define="USE_FIREBASE=$USE_FIREBASE"
+            --dart-define=RENTAL_ID=elvano_station
+            --dart-define="APP_ENV=$APP_ENV"
+          )
+          if [ "$USE_FIREBASE" = "true" ]; then
+            BUILD_ARGS+=(
+              --dart-define="FIREBASE_API_KEY=$FIREBASE_API_KEY"
+              --dart-define="FIREBASE_APP_ID=$FIREBASE_APP_ID"
+              --dart-define="FIREBASE_MESSAGING_SENDER_ID=$FIREBASE_MESSAGING_SENDER_ID"
+              --dart-define="FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID"
+            )
+            if [ -n "${FIREBASE_DATABASE_URL:-}" ]; then
+              BUILD_ARGS+=(--dart-define="FIREBASE_DATABASE_URL=$FIREBASE_DATABASE_URL")
+            fi
+          fi
+          VERSION="$(awk '/^version:/ {split($2,a,"+"); print a[1]}' pubspec.yaml)"
+          BUILD_NUMBER="$(awk '/^version:/ {split($2,a,"+"); print a[2]}' pubspec.yaml)"
+          flutter build apk "${BUILD_ARGS[@]}" --build-name="$VERSION" --build-number="$BUILD_NUMBER"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          SUFFIX=""
+          if [ "$SIGNED" != "true" ]; then SUFFIX="-debug-signed"; fi
+          mkdir -p dist
+          SOURCE_APK="build/app/outputs/flutter-apk/app-$TARGET_FLAVOR-$BUILD_MODE.apk"
+          if [ ! -f "$SOURCE_APK" ]; then
+            echo "::error::APK tidak ditemukan: $SOURCE_APK"
+            find build/app/outputs -type f -name '*.apk' -print || true
+            exit 1
+          fi
+          OUTPUT="dist/elvano-$TARGET_FLAVOR-v$VERSION-$BUILD_MODE$SUFFIX.apk"
+          cp "$SOURCE_APK" "$OUTPUT"
+          sha256sum "$OUTPUT" > "dist/SHA256SUMS-$TARGET_FLAVOR.txt"
+          echo "::notice::APK dibuat untuk commit $SHORT_SHA."
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: elvano-${{ matrix.flavor }}-apk
+          path: dist/*
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    needs: build_apk
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: elvano-*-apk
+          path: release-assets
+          merge-multiple: true
+      - name: Combine SHA256 manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          find release-assets -name 'SHA256SUMS-*.txt' -type f -print0 | sort -z | xargs -0 -r cat > release-assets/SHA256SUMS.txt
+          test -s release-assets/SHA256SUMS.txt
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/*.apk
+            release-assets/SHA256SUMS.txt

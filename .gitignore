@@ -1,10 +1,56 @@
+# OS & editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+*.iml
+
+# Flutter / Dart / generated output
 .dart_tool/
-.packages
-.pub/
-build/
 .flutter-plugins
 .flutter-plugins-dependencies
-.idea/
-.vscode/
-*.iml
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+*.log
+*.apk
+*.aab
+*.ipa
+
+# Environment files (keep the safe template)
+.env
+.env.*
+!.env.example
+
+# Android local configuration, build caches and signing material
+android/key.properties
+!android/key.properties.example
+*.jks
+*.keystore
+*.pepk
 android/local.properties
+android/.gradle/
+android/captures/
+android/gradlew.bat.bak
+
+# Firebase credentials and local debug output
+service-account*.json
+*adminsdk*.json
+firebase-debug*.log
+firestore-debug*.log
+database-debug*.log
+ui-debug*.log
+.firebase/
+android/app/google-services.json
+android/app/src/admin/google-services.json
+android/app/src/tv/google-services.json
+lib/core/firebase/firebase_options_admin.dart
+lib/core/firebase/firebase_options_tv.dart
+!lib/core/firebase/firebase_options_template.dart
+
+# Keep assets/branding, assets/audio, and assets/fonts tracked.
+# Prefer optimized assets under ~5 MB each; use Git LFS for larger media.
