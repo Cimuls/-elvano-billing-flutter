@@ -31,35 +31,38 @@ class FirebaseSyncTransport {
       final next=(current+amount).clamp(0,total).toInt(),version=((session.data()?['version'] as int?)??0)+1;
       tx.update(sessionRef,{'paidAmount':next,'paymentStatus':next==0?'UNPAID':(next>=total?'PAID':'PARTIAL'),'updatedAt':DateTime.now().millisecondsSinceEpoch,'version':version});
     });
-    await _publishPaymentState(sessionId);
+    await _publishPaymentState(sessionId,id);
   }
   Future<void> _void(Map<String,dynamic> p) async {
     final id=p['transactionId'] as String,sessionId=p['sessionId'] as String;
+    var alreadyVoided=false;
     await firestore.runTransaction((tx) async {
       final ref=firestore.collection('transactions').doc(id),snap=await tx.get(ref);
       if(!snap.exists)throw StateError('Transaction $id does not exist remotely');
       final status=snap.data()?['status'];
-      if(status=='VOID')return;
+      if(status=='VOID'){alreadyVoided=true;return;}
       if(status!='PAID')throw StateError('Only PAID transactions can be VOID');
       final old=(snap.data()?['notes']??'').toString(),reason=(p['notes']??'').toString();
       tx.update(ref,{'status':'VOID','notes':old.isEmpty?'VOID: $reason':'$old | VOID: $reason','updatedAt':p['updatedAt']});
     });
-    final rows=await firestore.collection('transactions').where('sessionId',isEqualTo:sessionId).get();
-    final paid=rows.docs.where((d)=>d.data()['status']=='PAID').fold<int>(0,(sum,d)=>sum+((d.data()['amount'] as num?)?.toInt()??0));
-    final ref=firestore.collection('sessions').doc(sessionId),snap=await ref.get();
-    if(snap.exists){
-      final total=(snap.data()?['totalBill'] as int?)??0,amount=paid.clamp(0,total).toInt();
-      final version=((snap.data()?['version'] as int?)??0)+1;
-      await ref.update({'paidAmount':amount,'paymentStatus':amount==0?'UNPAID':(amount>=total?'PAID':'PARTIAL'),'updatedAt':p['updatedAt'],'version':version});
+    if(!alreadyVoided){
+      final rows=await firestore.collection('transactions').where('sessionId',isEqualTo:sessionId).get();
+      final paid=rows.docs.where((d)=>d.data()['status']=='PAID').fold<int>(0,(sum,d)=>sum+((d.data()['amount'] as num?)?.toInt()??0));
+      final ref=firestore.collection('sessions').doc(sessionId),snap=await ref.get();
+      if(snap.exists){
+        final total=(snap.data()?['totalBill'] as int?)??0,amount=paid.clamp(0,total).toInt();
+        final version=((snap.data()?['version'] as int?)??0)+1;
+        await ref.update({'paidAmount':amount,'paymentStatus':amount==0?'UNPAID':(amount>=total?'PAID':'PARTIAL'),'updatedAt':p['updatedAt'],'version':version});
+      }
     }
-    await _publishPaymentState(sessionId);
+    await _publishPaymentState(sessionId,id);
   }
-  Future<void> _publishPaymentState(String sessionId) async {
+  Future<void> _publishPaymentState(String sessionId,String commandId) async {
     final snap=await firestore.collection('sessions').doc(sessionId).get();if(!snap.exists)return;
     final data=snap.data()!,sessionStatus=(data['status']??'').toString().toUpperCase();
     if(!['ACTIVE','PAUSED','EXPIRED'].contains(sessionStatus))return;
     final status=(data['paymentStatus']??'UNPAID').toString().toUpperCase(),paid=(data['paidAmount'] as num?)?.toInt()??0;
     await database.ref('rentals/elvano_station/live_sessions/$sessionId').update({'paymentStatus':status,'paidAmount':paid,'updatedAt':ServerValue.timestamp});
-    await database.ref('rentals/elvano_station/tv_commands').push().set({'type':'SET_PAYMENT_STATUS','sessionId':sessionId,'paymentStatus':status,'paidAmount':paid,'createdAt':ServerValue.timestamp});
+    await database.ref('rentals/elvano_station/tv_commands/$commandId').set({'type':'SET_PAYMENT_STATUS','sessionId':sessionId,'paymentStatus':status,'paidAmount':paid,'createdAt':ServerValue.timestamp});
   }
 }
