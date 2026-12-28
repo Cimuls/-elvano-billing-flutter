@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:hive/hive.dart';
 import '../../../core/bootstrap/bootstrap.dart';
 import '../../../core/models/enums.dart';
@@ -43,7 +44,7 @@ class _DailyReportScreenState extends State<DailyReportScreen>{
         const SizedBox(height:12),const Text('RINGKASAN JENIS TRANSAKSI',style:TextStyle(color:ElvanoColors.muted,fontWeight:FontWeight.bold)),
         for(final type in TransactionType.values)Card(child:ListTile(title:Text(type.name.toUpperCase()),trailing:Text(formatRupiah(summary.byTransactionType[type]??0)))),
         const SizedBox(height:12),
-        FilledButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(_)=>AlertDialog(title:const Text('Ringkasan WhatsApp'),content:SingleChildScrollView(child:Text(summary.toWhatsAppText(selected))),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('TUTUP'))])),icon:const Icon(Icons.share),label:const Text('LIHAT RINGKASAN WHATSAPP')),
+        FilledButton.icon(onPressed:()=>showDialog<void>(context:context,builder:(_)=>AlertDialog(title:const Text('Ringkasan WhatsApp'),content:SingleChildScrollView(child:Text(summary.toWhatsAppText(selected))),actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('TUTUP')),FilledButton.icon(onPressed:(){Clipboard.setData(ClipboardData(text:summary.toWhatsAppText(selected)));Navigator.pop(context);ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Ringkasan disalin')));},icon:const Icon(Icons.copy),label:const Text('SALIN'))])),icon:const Icon(Icons.share),label:const Text('LIHAT RINGKASAN WHATSAPP')),
         const SizedBox(height:20),const Text('RIWAYAT TRANSAKSI',style:TextStyle(color:ElvanoColors.muted,fontWeight:FontWeight.bold)),
         Wrap(spacing:8,children:[FilterChip(label:const Text('SEMUA'),selected:methodFilter==null,onSelected:(_)=>setState(()=>methodFilter=null)),for(final m in PaymentMethod.values)FilterChip(label:Text(m.name.toUpperCase()),selected:methodFilter==m,onSelected:(_)=>setState(()=>methodFilter=m))]),
         for(final tx in visible)Card(child:ListTile(onTap:()=>showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(_)=>TransactionDetailSheet(transaction:tx)),title:Text('${tx.type.name.toUpperCase()} • ${tx.method.name.toUpperCase()}'),subtitle:Text('${tx.sessionId} • ${formatTimeHm(tx.createdAt)} • ${tx.status.name.toUpperCase()}'),trailing:Text(formatRupiah(tx.amount),style:TextStyle(decoration:tx.status==TransactionStatus.voided?TextDecoration.lineThrough:null)))),
