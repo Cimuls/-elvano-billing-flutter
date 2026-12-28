@@ -35,7 +35,7 @@ class _DemoPaymentScreenState extends State<DemoPaymentScreen>{
     cashier=const UserModel(uid:'demo-cashier',name:'Kasir Demo',role:UserRole.cashier);
     owner=const UserModel(uid:'demo-owner',name:'Owner Demo',role:UserRole.owner);
     final pinHash=Hive.box<dynamic>(settingsBoxName).get('demo_owner_pin_hash') as String? ?? PinHasher.hash('123456',salt:salt);
-    final auth=AuthRepository(currentUser:owner.copyWithPinHash(pinHash),pinSalt:salt);
+    final auth=AuthRepository(currentUser:UserModel(uid:owner.uid,name:owner.name,role:owner.role,pinHash:pinHash),pinSalt:salt);
     repository=PaymentsRepository(ledger:ledger,outbox:OutboxQueue(Hive.box<dynamic>(outboxBoxName)),sessions:sessions,devices:devices,ownerPinHash:pinHash,ownerPinSalt:salt,authRepository:auth,persistSession:sessionStore.save);
   }
   @override Widget build(BuildContext context){
