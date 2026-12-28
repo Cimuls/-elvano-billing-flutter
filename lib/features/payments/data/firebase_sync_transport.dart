@@ -35,12 +35,11 @@ class FirebaseSyncTransport {
   }
   Future<void> _void(Map<String,dynamic> p) async {
     final id=p['transactionId'] as String,sessionId=p['sessionId'] as String;
-    var alreadyVoided=false;
     await firestore.runTransaction((tx) async {
       final ref=firestore.collection('transactions').doc(id),snap=await tx.get(ref);
       if(!snap.exists)throw StateError('Transaction $id does not exist remotely');
       final status=snap.data()?['status'];
-      if(status=='VOID'){alreadyVoided=true;return;}
+      if(status=='VOID')return;
       if(status!='PAID')throw StateError('Only PAID transactions can be VOID');
       final old=(snap.data()?['notes']??'').toString(),reason=(p['notes']??'').toString();
       tx.update(ref,{'status':'VOID','notes':old.isEmpty?'VOID: $reason':'$old | VOID: $reason','updatedAt':p['updatedAt']});
