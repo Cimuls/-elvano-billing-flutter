@@ -11,8 +11,8 @@ class _VoidTransactionDialogState extends State<VoidTransactionDialog>{
   @override void dispose(){pin.dispose();reason.dispose();super.dispose();}
   @override Widget build(BuildContext context)=>AlertDialog(title:const Text('VOID transaksi?'),content:Column(mainAxisSize:MainAxisSize.min,children:[
     const Text('Status transaksi menjadi VOID untuk audit. Nilai transaksi tidak dihapus.'),
-    TextField(controller:reason,decoration:const InputDecoration(labelText:'Alasan (minimal 5 karakter)')),
-    TextField(controller:pin,obscureText:true,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN OWNER')),
+    TextField(controller:reason,decoration:const InputDecoration(labelText:'Alasan (minimal 5 karakter)'),onChanged:(_)=>setState((){})),
+    TextField(controller:pin,obscureText:true,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN OWNER'),onChanged:(_)=>setState((){})),
   ]),actions:[
     TextButton(onPressed:busy?null:()=>Navigator.pop(context),child:const Text('BATAL')),
     FilledButton(onPressed:busy||reason.text.trim().length<5||pin.text.isEmpty?null:()async{setState(()=>busy=true);try{await widget.onConfirm(pin.text,reason.text.trim());if(context.mounted)Navigator.pop(context);}finally{if(mounted)setState(()=>busy=false);}},child:Text(busy?'MEMPROSES':'KONFIRMASI VOID')),
@@ -33,8 +33,8 @@ class _RefundDialogState extends State<RefundDialog>{
       Text('Maksimal refund ${formatRupiah(widget.maxAmount)}'),
       TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Nominal refund'),onChanged:(_)=>setState((){})),
       DropdownButtonFormField<PaymentMethod>(value:method,items:PaymentMethod.values.map((m)=>DropdownMenuItem(value:m,child:Text(m.name.toUpperCase()))).toList(),onChanged:(m)=>setState(()=>method=m??PaymentMethod.cash)),
-      TextField(controller:reason,decoration:const InputDecoration(labelText:'Alasan refund')),
-      TextField(controller:pin,obscureText:true,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN OWNER')),
+      TextField(controller:reason,decoration:const InputDecoration(labelText:'Alasan refund'),onChanged:(_)=>setState((){})),
+      TextField(controller:pin,obscureText:true,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'PIN OWNER'),onChanged:(_)=>setState((){})),
     ]),actions:[
       TextButton(onPressed:busy?null:()=>Navigator.pop(context),child:const Text('BATAL')),
       FilledButton(onPressed:busy||value<=0||value>widget.maxAmount||reason.text.trim().length<5||pin.text.isEmpty?null:()async{setState(()=>busy=true);try{await widget.onConfirm(value,method,pin.text,reason.text.trim());if(context.mounted)Navigator.pop(context);}finally{if(mounted)setState(()=>busy=false);}},child:Text(busy?'MEMPROSES':'KONFIRMASI REFUND')),
