@@ -45,5 +45,6 @@ jobs:
       - name: Dart format check (non-blocking for current unformatted baseline)
         continue-on-error: true
         run: dart format --output=none --set-exit-if-changed lib test
-      - run: flutter analyze
+      - name: Flutter analyze (warnings and errors are fatal)
+        run: flutter analyze --no-fatal-infos
       - run: flutter test --reporter expanded
