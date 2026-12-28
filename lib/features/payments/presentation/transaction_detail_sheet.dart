@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/models/enums.dart';
 import '../../../core/models/transaction_model.dart';
 import '../../../core/utils/elvano_formatters.dart';
 import '../domain/receipt_builder.dart';

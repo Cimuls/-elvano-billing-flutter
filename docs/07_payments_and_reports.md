@@ -1,10 +1,13 @@
 # STEP 7 — Pembayaran & Riwayat ELVANO STATION
 
-## Ruang lingkup
-Ledger transaksi lokal disimpan di Hive dan menggunakan UUID v4 sebagai idempotency key. Transaksi pembayaran bernilai positif, refund bernilai negatif, dan VOID mempertahankan nilai finansial transaksi sebagai catatan audit. Operasi offline masuk antrean outbox.
+## Implementasi yang tersedia
+- Ledger transaksi lokal Hive dengan UUID v4 sebagai idempotency key.
+- Pembayaran positif, refund negatif, VOID sebagai status audit tanpa menghapus nominal.
+- Antrean outbox FIFO, transport Firestore, update sesi, dan perintah status pembayaran ke Realtime Database untuk sesi aktif/paused/expired.
+- Kalkulator laporan harian, ringkasan WhatsApp, filter metode, piutang sesi terbuka, dan ledger lokal.
+- Dua flavor Android: admin portrait dan tv landscape.
 
 ## Contoh struk WhatsApp
-```
 ELVANO STATION
 ID: <transaction-uuid>
 Sesi: <session-id>
@@ -12,10 +15,8 @@ Nominal: Rp20.000
 Metode: CASH
 Status: PAID
 Catatan: Diterima Rp50.000; kembalian Rp30.000
-```
 
 ## Contoh ringkasan harian
-```
 LAPORAN ELVANO STATION
 Sen, 28 Des 2026
 Pendapatan kotor: Rp250.000
@@ -26,24 +27,27 @@ CASH: Rp180.000
 TRANSFER: Rp30.000
 QRIS: Rp20.000
 Piutang: Rp45.000 (2 sesi)
-```
 
-## Alur audit
-- VOID hanya OWNER, memerlukan PIN dan alasan minimal 5 karakter.
-- VOID mengubah status dan catatan audit saja; nilai, metode, tipe, waktu, sesi, dan kasir tetap.
-- Refund adalah transaksi baru bernilai negatif dengan status PAID, bukan penghapusan transaksi.
-- Refund hanya OWNER, memerlukan PIN dan alasan, dan tidak melebihi pembayaran bersih sesi.
-- CASH menyimpan uang diterima dan kembalian di notes; amount tetap nominal pembayaran.
+## Audit
+- VOID hanya OWNER, membutuhkan PIN dan alasan minimal 5 karakter. Remote update dibatasi pada status, notes, updatedAt.
+- Refund adalah transaksi baru bernilai negatif dengan status PAID; hanya OWNER, PIN, alasan, dan dibatasi saldo paidAmount.
+- CASH menyimpan uang diterima/kembalian di notes; amount tetap nominal tagihan.
+- Rules mengizinkan pembuatan refund oleh staff terautentikasi; pembatasan OWNER ditegakkan di repository/UI. Rules membatasi VOID ke OWNER.
 
-## Checklist manual
-1. Pembayaran tunai tepat menghasilkan kembalian Rp0.
-2. Tunai lebih besar menghitung kembalian tanpa mengubah amount.
-3. Tunai kurang ditolak.
-4. Transfer/QRIS menyimpan referensi.
-5. Pembayaran melebihi sisa tagihan ditolak.
-6. Kasir tidak dapat VOID/refund.
-7. PIN salah atau alasan kurang dari 5 karakter ditolak.
-8. OWNER melakukan VOID/refund parsial dan saldo sesi dihitung ulang.
+## Pengujian manual
+1. Tunai tepat dan tunai lebih bayar menghasilkan kembalian benar.
+2. Tunai kurang ditolak.
+3. Transfer/QRIS menyimpan referensi.
+4. Nominal lebih dari sisa tagihan ditolak.
+5. Kasir tidak dapat VOID/refund.
+6. PIN salah atau alasan pendek ditolak.
+7. VOID mengembalikan saldo sesi dan mempertahankan catatan audit.
+8. Refund parsial mengurangi paidAmount dan menambah transaksi negatif.
+9. Matikan jaringan, lakukan pembayaran, sambungkan kembali, pastikan outbox tersinkron sekali.
+10. Pastikan TV client menerima SET_PAYMENT_STATUS saat sesi aktif.
 
-## Batasan saat ini
-Repositori dibuat dari nol. Transport Firebase, autentikasi produksi, flavor Android, dan integrasi layar sesi/dashboard lama belum selesai. Rules tidak boleh dipasang di produksi sebelum struktur dokumen user/rental diverifikasi.
+## Konfigurasi Firebase
+Default USE_FIREBASE=false mempertahankan mode lokal. Untuk mengaktifkan Firebase, sediakan dart-defines USE_FIREBASE=true, FIREBASE_API_KEY, FIREBASE_APP_ID, FIREBASE_MESSAGING_SENDER_ID, FIREBASE_PROJECT_ID, dan FIREBASE_DATABASE_URL. Deploy firestore.rules dan firestore.indexes.json hanya setelah path dokumen role dan koleksi sessions di proyek Firebase diverifikasi.
+
+## Batasan yang belum tervalidasi
+Repositori asal kosong sehingga tidak ada model/screen STEP 1–6 untuk diintegrasikan. Firebase schema dan RTDB path saat ini adalah baseline implementasi yang perlu dicocokkan dengan proyek Firebase nyata. Flutter SDK tidak tersedia pada sesi implementasi ini; flutter pub get, flutter analyze, flutter test, dan build Android belum dijalankan. Wrapper scripts/JAR Gradle standar Flutter masih perlu dihasilkan oleh Flutter SDK sebelum build.
