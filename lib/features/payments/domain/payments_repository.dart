@@ -5,16 +5,19 @@ import '../../../core/models/session_model.dart';
 import '../../../core/models/transaction_model.dart';
 import '../../../core/models/user_model.dart';
 import '../../../core/security/pin_hasher.dart';
+import '../../auth/data/auth_repository.dart';
 import 'payment_error.dart';
 import '../data/outbox_queue.dart';
 import '../data/transaction_local_storage.dart';
 class PaymentsRepository {
-  PaymentsRepository({required this.ledger,required this.outbox,required this.sessions,required this.devices,required this.ownerPinHash,this.ownerPinSalt='elvano_station',this.flushNow,this.persistSession});
+  PaymentsRepository({required this.ledger,required this.outbox,required this.sessions,required this.devices,required this.ownerPinHash,this.ownerPinSalt='elvano_station',this.authRepository,this.flushNow,this.persistSession});
   final TransactionLocalStorage ledger;final OutboxQueue outbox;
   final Map<String,SessionModel> sessions;final Map<String,DeviceModel> devices;
   final String ownerPinHash,ownerPinSalt;
+  final AuthRepository? authRepository;
   final Future<void> Function()? flushNow;
   final Future<void> Function(SessionModel session)? persistSession;
+  bool _verifyOwnerPin(String pin)=>authRepository?.verifyPin(pin)??PinHasher.verify(pin,ownerPinHash,salt:ownerPinSalt);
   Future<TransactionModel> submitPayment({required String sessionId,required UserModel cashier,required int amount,required PaymentMethod method,required TransactionType type,int cashReceived=0,String reference='',int addedMinutes=0}) async {
     final s=sessions[sessionId];if(s==null)throw const PaymentException(PaymentErrorCode.notFound);
     if(type==TransactionType.refund)throw const PaymentException(PaymentErrorCode.refundNotAllowed);
@@ -35,7 +38,7 @@ class PaymentsRepository {
   Future<void> voidTransaction({required String transactionId,required UserModel actor,required String pin,required String reason}) async {
     if(actor.role!=UserRole.owner)throw const PaymentException(PaymentErrorCode.ownerRequired);
     if(reason.trim().length<5)throw const PaymentException(PaymentErrorCode.emptyReason);
-    if(!PinHasher.verify(pin,ownerPinHash,salt:ownerPinSalt))throw const PaymentException(PaymentErrorCode.invalidPin);
+    if(!_verifyOwnerPin(pin))throw const PaymentException(PaymentErrorCode.invalidPin);
     final tx=ledger.byId(transactionId);if(tx==null)throw const PaymentException(PaymentErrorCode.notFound);
     if(tx.status==TransactionStatus.voided)throw const PaymentException(PaymentErrorCode.alreadyVoided);
     if(tx.type==TransactionType.refund)throw const PaymentException(PaymentErrorCode.refundNotAllowed);
@@ -54,7 +57,7 @@ class PaymentsRepository {
   Future<TransactionModel> recordRefund({required String sessionId,required UserModel actor,required String pin,required int amount,required PaymentMethod method,required String reason}) async {
     if(actor.role!=UserRole.owner)throw const PaymentException(PaymentErrorCode.ownerRequired);
     if(reason.trim().length<5)throw const PaymentException(PaymentErrorCode.emptyReason);
-    if(!PinHasher.verify(pin,ownerPinHash,salt:ownerPinSalt))throw const PaymentException(PaymentErrorCode.invalidPin);
+    if(!_verifyOwnerPin(pin))throw const PaymentException(PaymentErrorCode.invalidPin);
     final s=sessions[sessionId];if(s==null)throw const PaymentException(PaymentErrorCode.notFound);
     if(amount<=0)throw const PaymentException(PaymentErrorCode.invalidAmount);
     if(amount>s.paidAmount)throw const PaymentException(PaymentErrorCode.exceedsPaidAmount);

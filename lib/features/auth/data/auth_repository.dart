@@ -1,3 +1,4 @@
+import '../../../core/models/enums.dart';
 import '../../../core/models/user_model.dart';
 import '../../../core/security/pin_hasher.dart';
 class AuthRepository {
@@ -6,7 +7,7 @@ class AuthRepository {
   final String pinSalt;
   bool verifyPin(String pin) {
     final user=currentUser;
-    if(user==null||user.pinHash.isEmpty)return false;
+    if(user==null||user.role!=UserRole.owner||user.pinHash.isEmpty)return false;
     return PinHasher.verify(pin,user.pinHash,salt:pinSalt);
   }
 }
