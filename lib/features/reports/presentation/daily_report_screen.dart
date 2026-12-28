@@ -17,7 +17,8 @@ class DailyReportScreen extends StatefulWidget {
 class _DailyReportScreenState extends State<DailyReportScreen>{
   DateTime selected=DateTime.now();PaymentMethod? methodFilter;
   @override Widget build(BuildContext context){
-    final ledger=TransactionLocalStorage(Hive.box<dynamic>(transactionsBoxName)),rows=ledger.all();
+    final ledger=TransactionLocalStorage(Hive.box<dynamic>(transactionsBoxName));
+    final rows=ledger.all();
     final devices=DeviceLocalStorage(Hive.box<dynamic>(devicesBoxName)).all();
     final sessions=SessionLocalStorage(Hive.box<dynamic>(sessionsBoxName)).all().where((s)=>[SessionStatus.active,SessionStatus.paused,SessionStatus.expired].contains(s.status)).toList();
     final summary=DailyReportCalculator.build(selected,rows,devices,sessions);

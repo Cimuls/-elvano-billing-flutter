@@ -39,7 +39,8 @@ class _DemoPaymentScreenState extends State<DemoPaymentScreen>{
     repository=PaymentsRepository(ledger:ledger,outbox:OutboxQueue(Hive.box<dynamic>(outboxBoxName)),sessions:sessions,devices:devices,ownerPinHash:pinHash,ownerPinSalt:salt,authRepository:auth,persistSession:sessionStore.save);
   }
   @override Widget build(BuildContext context){
-    final session=sessions['demo_session_01'],device=session==null?null:devices[session.deviceId];
+    final session=sessions['demo_session_01'];
+    final device=session==null?null:devices[session.deviceId];
     final transactions=ledger.all().where((t)=>t.sessionId=='demo_session_01').toList();
     return Scaffold(appBar:AppBar(title:const Text('Demo Pembayaran')),body:ListView(padding:const EdgeInsets.all(16),children:[
       Card(child:Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[

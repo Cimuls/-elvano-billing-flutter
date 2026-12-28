@@ -20,15 +20,18 @@ class FirebaseSyncTransport {
       final existing=await tx.get(txRef);if(existing.exists)return;
       final session=await tx.get(sessionRef);
       if(!session.exists)throw StateError('Session $sessionId does not exist remotely');
-      final deviceId=(session.data()?['deviceId'] as String?)??'unknown',amount=p['amount'] as int;
-      final current=(session.data()?['paidAmount'] as int?)??0,total=(session.data()?['totalBill'] as int?)??0;
+      final deviceId=(session.data()?['deviceId'] as String?)??'unknown';
+      final amount=p['amount'] as int;
+      final current=(session.data()?['paidAmount'] as int?)??0;
+      final total=(session.data()?['totalBill'] as int?)??0;
       if(amount>0&&amount>total-current)throw StateError('Remote balance changed; payment exceeds remaining amount');
       if(amount<0&&-amount>current)throw StateError('Remote paid balance changed; refund exceeds paid amount');
       tx.set(txRef,{'transactionId':id,'idempotencyKey':id,'rentalId':'elvano_station','sessionId':sessionId,'deviceId':deviceId,
         'cashierId':p['cashierId']??auth.currentUser?.uid??'','type':(p['type']??'refund').toString().toUpperCase(),
         'method':(p['method'] as String).toUpperCase(),'amount':amount,'status':'PAID','createdAt':p['createdAt'],
         'notes':p['reason']??p['notes']??'','addedMinutes':p['addedMinutes']??0});
-      final next=(current+amount).clamp(0,total).toInt(),version=((session.data()?['version'] as int?)??0)+1;
+      final next=(current+amount).clamp(0,total).toInt();
+      final version=((session.data()?['version'] as int?)??0)+1;
       tx.update(sessionRef,{'paidAmount':next,'paymentStatus':next==0?'UNPAID':(next>=total?'PAID':'PARTIAL'),'updatedAt':DateTime.now().millisecondsSinceEpoch,'version':version});
     });
     await _publishPaymentState(sessionId,id);
@@ -46,11 +49,15 @@ class FirebaseSyncTransport {
     });
     final rows=await firestore.collection('transactions').where('sessionId',isEqualTo:sessionId).get();
     final paid=rows.docs.where((d)=>d.data()['status']=='PAID').fold<int>(0,(sum,d)=>sum+((d.data()['amount'] as num?)?.toInt()??0));
-    final ref=firestore.collection('sessions').doc(sessionId),snap=await ref.get();
+    final ref=firestore.collection('sessions').doc(sessionId);
+    final snap=await ref.get();
     if(snap.exists){
-      final data=snap.data()!,total=(data['totalBill'] as int?)??0,amount=paid.clamp(0,total).toInt();
+      final data=snap.data()!;
+      final total=(data['totalBill'] as int?)??0;
+      final amount=paid.clamp(0,total).toInt();
       final paymentStatus=amount==0?'UNPAID':(amount>=total?'PAID':'PARTIAL');
-      final current=(data['paidAmount'] as int?)??0,currentStatus=(data['paymentStatus']??'').toString();
+      final current=(data['paidAmount'] as int?)??0;
+      final currentStatus=(data['paymentStatus']??'').toString();
       if(current!=amount||currentStatus!=paymentStatus){
         final version=((data['version'] as int?)??0)+1;
         await ref.update({'paidAmount':amount,'paymentStatus':paymentStatus,'updatedAt':p['updatedAt'],'version':version});
@@ -62,7 +69,8 @@ class FirebaseSyncTransport {
     final snap=await firestore.collection('sessions').doc(sessionId).get();if(!snap.exists)return;
     final data=snap.data()!,sessionStatus=(data['status']??'').toString().toUpperCase();
     if(!['ACTIVE','PAUSED','EXPIRED'].contains(sessionStatus))return;
-    final status=(data['paymentStatus']??'UNPAID').toString().toUpperCase(),paid=(data['paidAmount'] as num?)?.toInt()??0;
+    final status=(data['paymentStatus']??'UNPAID').toString().toUpperCase();
+    final paid=(data['paidAmount'] as num?)?.toInt()??0;
     await database.ref('rentals/elvano_station/live_sessions/$sessionId').update({'paymentStatus':status,'paidAmount':paid,'updatedAt':ServerValue.timestamp});
     await database.ref('rentals/elvano_station/tv_commands/$commandId').set({'type':'SET_PAYMENT_STATUS','sessionId':sessionId,'paymentStatus':status,'paidAmount':paid,'createdAt':ServerValue.timestamp});
   }
