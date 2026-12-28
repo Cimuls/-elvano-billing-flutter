@@ -11,9 +11,8 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.rentalId == 'elvano_station'
         && request.resource.data.transactionId == txId
+        && request.resource.data.idempotencyKey == txId
         && request.resource.data.cashierId == request.auth.uid
-        && request.resource.data.idempotencyKey is string
-        && request.resource.data.idempotencyKey.size() > 0
         && request.resource.data.status == 'PAID'
         && request.resource.data.type in ['INITIAL', 'EXTEND', 'SETTLEMENT', 'REFUND']
         && request.resource.data.method in ['CASH', 'TRANSFER', 'QRIS']
