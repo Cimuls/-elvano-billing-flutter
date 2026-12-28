@@ -18,23 +18,28 @@ class FirebaseSyncTransport {
     final txRef=firestore.collection('transactions').doc(id),sessionRef=firestore.collection('sessions').doc(sessionId);
     await firestore.runTransaction((tx) async {
       final existing=await tx.get(txRef);if(existing.exists)return;
-      final session=await tx.get(sessionRef),deviceId=(session.data()?['deviceId'] as String?)??'unknown';
-      final amount=p['amount'] as int;
+      final session=await tx.get(sessionRef);
+      if(!session.exists)throw StateError('Session $sessionId does not exist remotely');
+      final deviceId=(session.data()?['deviceId'] as String?)??'unknown',amount=p['amount'] as int;
       tx.set(txRef,{'transactionId':id,'idempotencyKey':id,'rentalId':'elvano_station','sessionId':sessionId,'deviceId':deviceId,
         'cashierId':p['cashierId']??auth.currentUser?.uid??'','type':(p['type']??'refund').toString().toUpperCase(),
         'method':(p['method'] as String).toUpperCase(),'amount':amount,'status':'PAID','createdAt':p['createdAt'],
         'notes':p['reason']??p['notes']??'','addedMinutes':p['addedMinutes']??0});
-      if(session.exists){
-        final current=(session.data()?['paidAmount'] as int?)??0,total=(session.data()?['totalBill'] as int?)??0;
-        final next=(current+amount).clamp(0,total).toInt();
-        tx.update(sessionRef,{'paidAmount':next,'paymentStatus':next==0?'UNPAID':(next>=total?'PAID':'PARTIAL'),'updatedAt':DateTime.now().millisecondsSinceEpoch});
-      }
+      final current=(session.data()?['paidAmount'] as int?)??0,total=(session.data()?['totalBill'] as int?)??0;
+      final next=(current+amount).clamp(0,total).toInt();
+      tx.update(sessionRef,{'paidAmount':next,'paymentStatus':next==0?'UNPAID':(next>=total?'PAID':'PARTIAL'),'updatedAt':DateTime.now().millisecondsSinceEpoch});
     });
     await _publishPaymentState(sessionId);
   }
   Future<void> _void(Map<String,dynamic> p) async {
     final id=p['transactionId'] as String,sessionId=p['sessionId'] as String;
-    await firestore.collection('transactions').doc(id).update({'status':'VOID','notes':p['notes'],'updatedAt':p['updatedAt']});
+    await firestore.runTransaction((tx) async {
+      final ref=firestore.collection('transactions').doc(id),snap=await tx.get(ref);
+      if(!snap.exists)throw StateError('Transaction $id does not exist remotely');
+      if(snap.data()?['status']!='PAID')throw StateError('Only PAID transactions can be VOID');
+      final old=(snap.data()?['notes']??'').toString(),reason=(p['notes']??'').toString();
+      tx.update(ref,{'status':'VOID','notes':old.isEmpty?'VOID: $reason':'$old | VOID: $reason','updatedAt':p['updatedAt']});
+    });
     final rows=await firestore.collection('transactions').where('sessionId',isEqualTo:sessionId).get();
     final paid=rows.docs.where((d)=>d.data()['status']=='PAID').fold<int>(0,(sum,d)=>sum+((d.data()['amount'] as num?)?.toInt()??0));
     final ref=firestore.collection('sessions').doc(sessionId),snap=await ref.get();

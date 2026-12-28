@@ -16,8 +16,8 @@ class PaymentsRepository {
   final Future<void> Function()? flushNow;
   final Future<void> Function(SessionModel session)? persistSession;
   Future<TransactionModel> submitPayment({required String sessionId,required UserModel cashier,required int amount,required PaymentMethod method,required TransactionType type,int cashReceived=0,String reference='',int addedMinutes=0}) async {
-    final s=sessions[sessionId];
-    if(s==null)throw const PaymentException(PaymentErrorCode.notFound);
+    final s=sessions[sessionId];if(s==null)throw const PaymentException(PaymentErrorCode.notFound);
+    if(type==TransactionType.refund)throw const PaymentException(PaymentErrorCode.refundNotAllowed);
     if(amount<=0)throw const PaymentException(PaymentErrorCode.invalidAmount);
     if(amount>s.remainingAmount)throw const PaymentException(PaymentErrorCode.overpayment);
     if(method==PaymentMethod.cash&&cashReceived<amount)throw const PaymentException(PaymentErrorCode.cashInsufficient);
@@ -29,7 +29,7 @@ class PaymentsRepository {
     final paid=s.paidAmount+amount;
     final updated=SessionModel(id:s.id,deviceId:s.deviceId,status:s.status,paymentStatus:paid>=s.totalBill?PaymentStatus.paid:PaymentStatus.partial,totalBill:s.totalBill,paidAmount:paid,startedAt:s.startedAt,updatedAt:now,version:s.version+1,syncStatus:SyncStatus.pending);
     sessions[sessionId]=updated;await persistSession?.call(updated);
-    await outbox.enqueue('recordPayment',{'transactionId':id,'sessionId':sessionId,'amount':amount,'method':method.name,'type':type.name,'cashierId':cashier.uid,'createdAt':now,'idempotencyKey':id});
+    await outbox.enqueue('recordPayment',{'transactionId':id,'sessionId':sessionId,'amount':amount,'method':method.name,'type':type.name,'cashierId':cashier.uid,'createdAt':now,'idempotencyKey':id,'notes':notes,'addedMinutes':addedMinutes});
     await flushNow?.call();return tx;
   }
   Future<void> voidTransaction({required String transactionId,required UserModel actor,required String pin,required String reason}) async {
@@ -65,7 +65,7 @@ class PaymentsRepository {
     final paid=(s.paidAmount-amount).clamp(0,s.totalBill).toInt();
     final updated=SessionModel(id:s.id,deviceId:s.deviceId,status:s.status,paymentStatus:paid==0?PaymentStatus.unpaid:(paid>=s.totalBill?PaymentStatus.paid:PaymentStatus.partial),totalBill:s.totalBill,paidAmount:paid,startedAt:s.startedAt,updatedAt:now,version:s.version+1,syncStatus:SyncStatus.pending);
     sessions[sessionId]=updated;await persistSession?.call(updated);
-    await outbox.enqueue('recordRefund',{'transactionId':id,'sessionId':sessionId,'amount':-amount,'method':method.name,'reason':reason.trim(),'idempotencyKey':id,'createdAt':now,'cashierId':actor.uid});
+    await outbox.enqueue('recordRefund',{'transactionId':id,'sessionId':sessionId,'amount':-amount,'method':method.name,'reason':reason.trim(),'idempotencyKey':id,'createdAt':now,'cashierId':actor.uid,'type':TransactionType.refund.name});
     await flushNow?.call();return tx;
   }
 }
