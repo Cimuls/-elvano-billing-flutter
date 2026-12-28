@@ -27,7 +27,8 @@ class FirebaseSyncTransport {
         'notes':p['reason']??p['notes']??'','addedMinutes':p['addedMinutes']??0});
       final current=(session.data()?['paidAmount'] as int?)??0,total=(session.data()?['totalBill'] as int?)??0;
       final next=(current+amount).clamp(0,total).toInt();
-      tx.update(sessionRef,{'paidAmount':next,'paymentStatus':next==0?'UNPAID':(next>=total?'PAID':'PARTIAL'),'updatedAt':DateTime.now().millisecondsSinceEpoch});
+      final version=((session.data()?['version'] as int?)??0)+1;
+      tx.update(sessionRef,{'paidAmount':next,'paymentStatus':next==0?'UNPAID':(next>=total?'PAID':'PARTIAL'),'updatedAt':DateTime.now().millisecondsSinceEpoch,'version':version});
     });
     await _publishPaymentState(sessionId);
   }
@@ -45,7 +46,8 @@ class FirebaseSyncTransport {
     final ref=firestore.collection('sessions').doc(sessionId),snap=await ref.get();
     if(snap.exists){
       final total=(snap.data()?['totalBill'] as int?)??0,amount=paid.clamp(0,total).toInt();
-      await ref.update({'paidAmount':amount,'paymentStatus':amount==0?'UNPAID':(amount>=total?'PAID':'PARTIAL'),'updatedAt':p['updatedAt']});
+      final version=((snap.data()?['version'] as int?)??0)+1;
+      await ref.update({'paidAmount':amount,'paymentStatus':amount==0?'UNPAID':(amount>=total?'PAID':'PARTIAL'),'updatedAt':p['updatedAt'],'version':version});
     }
     await _publishPaymentState(sessionId);
   }
