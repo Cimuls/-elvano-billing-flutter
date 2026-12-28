@@ -45,14 +45,16 @@ class FirebaseSyncTransport {
       final old=(snap.data()?['notes']??'').toString(),reason=(p['notes']??'').toString();
       tx.update(ref,{'status':'VOID','notes':old.isEmpty?'VOID: $reason':'$old | VOID: $reason','updatedAt':p['updatedAt']});
     });
-    if(!alreadyVoided){
-      final rows=await firestore.collection('transactions').where('sessionId',isEqualTo:sessionId).get();
-      final paid=rows.docs.where((d)=>d.data()['status']=='PAID').fold<int>(0,(sum,d)=>sum+((d.data()['amount'] as num?)?.toInt()??0));
-      final ref=firestore.collection('sessions').doc(sessionId),snap=await ref.get();
-      if(snap.exists){
-        final total=(snap.data()?['totalBill'] as int?)??0,amount=paid.clamp(0,total).toInt();
-        final version=((snap.data()?['version'] as int?)??0)+1;
-        await ref.update({'paidAmount':amount,'paymentStatus':amount==0?'UNPAID':(amount>=total?'PAID':'PARTIAL'),'updatedAt':p['updatedAt'],'version':version});
+    final rows=await firestore.collection('transactions').where('sessionId',isEqualTo:sessionId).get();
+    final paid=rows.docs.where((d)=>d.data()['status']=='PAID').fold<int>(0,(sum,d)=>sum+((d.data()['amount'] as num?)?.toInt()??0));
+    final ref=firestore.collection('sessions').doc(sessionId),snap=await ref.get();
+    if(snap.exists){
+      final data=snap.data()!,total=(data['totalBill'] as int?)??0,amount=paid.clamp(0,total).toInt();
+      final paymentStatus=amount==0?'UNPAID':(amount>=total?'PAID':'PARTIAL');
+      final current=(data['paidAmount'] as int?)??0,currentStatus=(data['paymentStatus']??'').toString();
+      if(current!=amount||currentStatus!=paymentStatus){
+        final version=((data['version'] as int?)??0)+1;
+        await ref.update({'paidAmount':amount,'paymentStatus':paymentStatus,'updatedAt':p['updatedAt'],'version':version});
       }
     }
     await _publishPaymentState(sessionId,id);
