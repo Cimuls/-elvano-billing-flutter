@@ -21,13 +21,14 @@ class FirebaseSyncTransport {
       final session=await tx.get(sessionRef);
       if(!session.exists)throw StateError('Session $sessionId does not exist remotely');
       final deviceId=(session.data()?['deviceId'] as String?)??'unknown',amount=p['amount'] as int;
+      final current=(session.data()?['paidAmount'] as int?)??0,total=(session.data()?['totalBill'] as int?)??0;
+      if(amount>0&&amount>total-current)throw StateError('Remote balance changed; payment exceeds remaining amount');
+      if(amount<0&&-amount>current)throw StateError('Remote paid balance changed; refund exceeds paid amount');
       tx.set(txRef,{'transactionId':id,'idempotencyKey':id,'rentalId':'elvano_station','sessionId':sessionId,'deviceId':deviceId,
         'cashierId':p['cashierId']??auth.currentUser?.uid??'','type':(p['type']??'refund').toString().toUpperCase(),
         'method':(p['method'] as String).toUpperCase(),'amount':amount,'status':'PAID','createdAt':p['createdAt'],
         'notes':p['reason']??p['notes']??'','addedMinutes':p['addedMinutes']??0});
-      final current=(session.data()?['paidAmount'] as int?)??0,total=(session.data()?['totalBill'] as int?)??0;
-      final next=(current+amount).clamp(0,total).toInt();
-      final version=((session.data()?['version'] as int?)??0)+1;
+      final next=(current+amount).clamp(0,total).toInt(),version=((session.data()?['version'] as int?)??0)+1;
       tx.update(sessionRef,{'paidAmount':next,'paymentStatus':next==0?'UNPAID':(next>=total?'PAID':'PARTIAL'),'updatedAt':DateTime.now().millisecondsSinceEpoch,'version':version});
     });
     await _publishPaymentState(sessionId);
@@ -37,7 +38,9 @@ class FirebaseSyncTransport {
     await firestore.runTransaction((tx) async {
       final ref=firestore.collection('transactions').doc(id),snap=await tx.get(ref);
       if(!snap.exists)throw StateError('Transaction $id does not exist remotely');
-      if(snap.data()?['status']!='PAID')throw StateError('Only PAID transactions can be VOID');
+      final status=snap.data()?['status'];
+      if(status=='VOID')return;
+      if(status!='PAID')throw StateError('Only PAID transactions can be VOID');
       final old=(snap.data()?['notes']??'').toString(),reason=(p['notes']??'').toString();
       tx.update(ref,{'status':'VOID','notes':old.isEmpty?'VOID: $reason':'$old | VOID: $reason','updatedAt':p['updatedAt']});
     });
