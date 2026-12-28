@@ -4,9 +4,10 @@ import 'package:firebase_core/firebase_core.dart';
 import 'app.dart';
 import 'core/bootstrap/bootstrap.dart';
 import 'core/config/app_config.dart';
+import 'core/config/firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if(AppConfig.useFirebase) await Firebase.initializeApp();
+  if(AppConfig.useFirebase) await Firebase.initializeApp(options:ElvanoFirebaseOptions.fromEnvironment());
   await bootstrapLocalStorage();
-  runApp(const ProviderScope(child: ElvanoApp()));
+  runApp(const ProviderScope(child:ElvanoApp()));
 }

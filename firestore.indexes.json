@@ -1,11 +1,22 @@
 {
-  "indexes": [{
-    "collectionGroup": "transactions",
-    "queryScope": "COLLECTION",
-    "fields": [
-      {"fieldPath": "rentalId", "order": "ASCENDING"},
-      {"fieldPath": "createdAt", "order": "DESCENDING"}
-    ]
-  }],
+  "indexes": [
+    {
+      "collectionGroup": "transactions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "rentalId", "order": "ASCENDING"},
+        {"fieldPath": "createdAt", "order": "DESCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "transactions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "rentalId", "order": "ASCENDING"},
+        {"fieldPath": "sessionId", "order": "ASCENDING"},
+        {"fieldPath": "createdAt", "order": "DESCENDING"}
+      ]
+    }
+  ],
   "fieldOverrides": []
 }
