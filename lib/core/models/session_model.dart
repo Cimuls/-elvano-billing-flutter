@@ -7,7 +7,6 @@ class SessionModel extends Equatable {
   final PaymentStatus paymentStatus;
   final int totalBill, paidAmount, startedAt, updatedAt, version;
   final SyncStatus syncStatus;
-  int get remainingAmount => (totalBill - paidAmount).clamp(0, totalBill);
-  @override
-  List<Object?> get props => [id, deviceId, status, paymentStatus, totalBill, paidAmount, startedAt, updatedAt, version, syncStatus];
+  int get remainingAmount => (totalBill - paidAmount).clamp(0, totalBill).toInt();
+  @override List<Object?> get props => [id, deviceId, status, paymentStatus, totalBill, paidAmount, startedAt, updatedAt, version, syncStatus];
 }
